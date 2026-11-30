@@ -122,7 +122,7 @@ else {
     loadConfig();
     try { server = await startServer({ dataDir: dataDir(), port: PORT }); }
     catch (e) {
-      dialog.showErrorBox('Avatares de voz', e.code === 'EADDRINUSE'
+      dialog.showErrorBox('Aurora StreamKit', e.code === 'EADDRINUSE'
         ? `El puerto ${PORT} está ocupado. Cierra la versión anterior (la ventana negra) y vuelve a abrir la app.`
         : e.message);
       return app.quit();
@@ -152,7 +152,7 @@ else {
 
     Menu.setApplicationMenu(null);
     win = new BrowserWindow({
-      width: 860, height: 900, title: 'Avatares de voz', icon: icon(), backgroundColor: '#17181c',
+      width: 860, height: 900, title: 'Aurora StreamKit', icon: icon(), backgroundColor: '#17181c',
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -160,7 +160,7 @@ else {
 
     // Cerrar la ventana la deja en la bandeja para no cortar el stream
     tray = new Tray(nativeImage.createFromPath(icon()).resize({ width: 16, height: 16 }));
-    tray.setToolTip('Avatares de voz');
+    tray.setToolTip('Aurora StreamKit');
     const checkUpdates = setupUpdater({ getWindow: () => { showWindow(); return win; }, beforeInstall: () => { quitting = true; } });
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Abrir', click: showWindow },
