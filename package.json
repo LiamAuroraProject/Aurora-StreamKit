@@ -27,6 +27,7 @@
       "preload.js",
       "server.js",
       "bot.js",
+      "rpc.js",
       "updater.js",
       "public/**",
       "build/icon.png",

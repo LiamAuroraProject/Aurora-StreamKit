@@ -14,18 +14,24 @@
   fieldset label { display: block; margin-top: 10px; }
   #connection { margin-bottom: 12px; }
   #connection input { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 6px; }
+  #connection details { margin-top: 8px; }
   #connection button { margin: 12px 6px 0 0; }
   legend { float: left; width: 100%; font-weight: 700; padding: 0; }
 </style>
 <h1>Aurora StreamKit</h1>
 <fieldset id="connection" hidden>
   <legend>Conexión con Discord</legend>
-  <label>Token del bot<input type="password" id="token" autocomplete="off"></label>
-  <p>El bot entra, cambia y sale de los canales de voz contigo (la cuenta dueña del bot). Mientras esté activo, quienes estén en tu canal pueden aparecer en el stream.</p>
-  <button id="connect">Conectar</button>
+  <label>Application ID (no es secreto)<input id="clientId" inputmode="numeric" autocomplete="off"></label>
+  <button id="connectDiscord">Conectar con Discord</button>
   <button id="disconnect">Pausar</button>
-  <button id="import">Importar mi proyecto anterior…</button>
   <p id="connStatus" role="status"></p>
+  <p>Sin bot: usa tu Discord de escritorio y te sigue entre canales. Mientras esté activo, quienes estén en tu canal pueden aparecer en el stream.</p>
+  <details id="botBox">
+    <summary>Respaldo: usar un bot</summary>
+    <label>Token del bot<input type="password" id="token" autocomplete="off"></label>
+    <button id="connect">Conectar con bot</button>
+    <button id="import">Importar mi proyecto anterior…</button>
+  </details>
 </fieldset>
 <p>En OBS, agrega una fuente <b>Navegador</b> con esta dirección: <code id="url"></code></p>
 <fieldset id="options" disabled>
@@ -77,10 +83,12 @@ if (window.desktop) {
   $('connection').hidden = false;
   const show = s => {
     $('connStatus').textContent = s.text;
-    $('connect').disabled = $('import').disabled = s.busy;
+    $('connect').disabled = $('connectDiscord').disabled = $('import').disabled = $('disconnect').disabled = s.busy;
   };
   const fill = c => {
     $('token').value = '';
+    $('clientId').value = c.clientId;
+    $('botBox').open = c.mode === 'bot';
     $('token').placeholder = c.hasToken ? 'Token guardado (déjalo vacío para conservarlo)' : 'Pega aquí el token';
     show(c.status);
   };
@@ -88,6 +96,7 @@ if (window.desktop) {
   window.desktop.getConfig().then(fill);
   const run = async action => fill(await action());
   $('connect').onclick = () => run(() => window.desktop.connect({ token: $('token').value }));
+  $('connectDiscord').onclick = () => run(() => window.desktop.connectDiscord({ clientId: $('clientId').value }));
   $('disconnect').onclick = () => run(window.desktop.disconnect);
   $('import').onclick = () => run(window.desktop.importProject);
 }
