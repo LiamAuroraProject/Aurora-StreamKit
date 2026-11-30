@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Overlay</title>
+<style>
+  body { margin: 0; background: transparent; overflow: hidden; }
+  #stage { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; align-items: flex-end; gap: 32px; padding: 24px; }
+  .user { width: var(--size, 220px); text-align: center; font: 700 22px system-ui, sans-serif; color: #fff; text-shadow: 0 2px 4px #000, 0 0 3px #000; }
+  .pic { height: var(--size, 220px); filter: brightness(.6); transition: filter .15s; transform-origin: bottom; }
+  .pic img { width: 100%; height: 100%; object-fit: contain; object-position: bottom; }
+  .photo img { border-radius: 50%; }
+  .speaking .pic { filter: brightness(1); }
+  .no-dim .pic { filter: none; }
+  .glow .speaking .pic { filter: brightness(1) drop-shadow(0 0 10px #43e08a); }
+  .jump .speaking .pic { animation: talk .36s ease-in-out infinite; }
+  @keyframes talk { 50% { transform: translateY(-14px) scale(1.04, .97); } }
+</style>
+<div id="stage"></div>
+<script>
+const q = new URLSearchParams(location.search);
+let settings = {};
+const stage = document.getElementById('stage');
+const items = new Map();
+
+function draw(it) {
+  const { idle, talk } = it.data.avatar;
+  const base = idle || talk || it.data.photo;
+  // Con dos imágenes, alterna entre ellas para simular la boca
+  const src = settings.mouth && it.active && it.open && talk ? talk : base;
+  if (src) { if (it.img.getAttribute('src') !== src) it.img.src = src; }
+  else it.img.src = 'data:image/svg+xml,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#5865f2"/><text x="50" y="66" font-size="46" text-anchor="middle" fill="white" font-family="sans-serif">${[...it.data.name][0].replace(/[<&]/, '?')}</text></svg>`);
+  it.el.classList.toggle('speaking', it.active);
+  it.pic.classList.toggle('photo', !idle && !talk);
+}
+
+function setActive(it, on) {
+  if (on) {
+    clearTimeout(it.stop); it.stop = null;
+    if (it.active) return;
+    it.active = true; it.open = true;
+    it.flap = setInterval(() => { it.open = !it.open; draw(it); }, 160);
+  } else if (it.active && !it.stop) {
+    // Pequeña espera para que no parpadee en las pausas entre palabras
+    it.stop = setTimeout(() => { clearInterval(it.flap); it.active = false; it.stop = null; draw(it); }, 250);
+  }
+}
+
+new EventSource('/events').onmessage = e => {
+  const data = JSON.parse(e.data), { users } = data;
+  settings = data.settings;
+  for (const [name, on] of [['jump', settings.jump], ['glow', settings.glow], ['no-dim', !settings.dim]])
+    document.body.classList.toggle(name, on);
+  // size y names en la dirección tienen prioridad sobre el panel
+  document.body.style.setProperty('--size', (Number(q.get('size')) || settings.size) + 'px');
+  const showNames = q.has('names') ? q.get('names') !== '0' : settings.names;
+  for (const [id, it] of items) if (!users.some(u => u.id === id)) {
+    clearInterval(it.flap); clearTimeout(it.stop); it.el.remove(); items.delete(id);
+  }
+  for (const u of users) {
+    let it = items.get(u.id);
+    if (!it) {
+      const el = document.createElement('div'); el.className = 'user';
+      const pic = document.createElement('div'); pic.className = 'pic';
+      const img = document.createElement('img'); img.alt = '';
+      const name = document.createElement('div');
+      pic.append(img); el.append(pic, name); stage.append(el);
+      it = { el, pic, img, name, active: false }; items.set(u.id, it);
+    }
+    it.data = u;
+    if (u.avatar.talk) new Image().src = u.avatar.talk;
+    it.name.textContent = showNames ? u.name : '';
+    setActive(it, u.speaking);
+    draw(it);
+  }
+};
+</script>
+</html>

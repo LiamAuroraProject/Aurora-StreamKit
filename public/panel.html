@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Avatares de voz</title>
+<style>
+  body { margin: 0 auto; max-width: 760px; padding: 24px 16px; background: #17181c; color: #eee; font: 15px system-ui, sans-serif; }
+  code { background: #2b2d33; padding: 2px 6px; border-radius: 4px; }
+  .card { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; background: #23252b; padding: 14px; border-radius: 10px; margin-top: 12px; border: 2px solid transparent; }
+  .card.speaking { border-color: #43e08a; }
+  .card h2 { width: 100%; margin: 0; font-size: 17px; }
+  .slot { flex: 1 1 260px; }
+  .slot img { display: block; height: 90px; margin: 8px 0; }
+  input { max-width: 100%; }
+  button { margin-top: 6px; }
+  fieldset { border: 0; background: #23252b; border-radius: 10px; padding: 14px; margin: 0; }
+  fieldset label { display: block; margin-top: 10px; }
+  #connection { margin-bottom: 12px; }
+  #connection input { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 6px; }
+  #connection button { margin: 12px 6px 0 0; }
+  legend { float: left; width: 100%; font-weight: 700; padding: 0; }
+</style>
+<h1>Avatares de voz</h1>
+<fieldset id="connection" hidden>
+  <legend>Conexión con Discord</legend>
+  <label>Token del bot<input type="password" id="token" autocomplete="off"></label>
+  <label>ID del servidor<input id="guildId" inputmode="numeric"></label>
+  <label>ID del canal de voz<input id="channelId" inputmode="numeric"></label>
+  <button id="connect">Guardar y conectar</button>
+  <button id="disconnect">Desconectar (modo demo)</button>
+  <button id="import">Importar mi proyecto anterior…</button>
+  <p id="connStatus" role="status"></p>
+</fieldset>
+<p>En OBS, agrega una fuente <b>Navegador</b> con esta dirección: <code id="url"></code></p>
+<fieldset id="options" disabled>
+  <legend>Opciones del overlay</legend>
+  <label><input type="checkbox" name="jump"> Salto al hablar</label>
+  <label><input type="checkbox" name="glow"> Brillo verde al hablar</label>
+  <label><input type="checkbox" name="dim"> Oscurecer en silencio</label>
+  <label><input type="checkbox" name="mouth"> Mover la boca (usa las dos imágenes)</label>
+  <label><input type="checkbox" name="names"> Mostrar nombres</label>
+  <label>Tamaño: <input type="range" name="size" min="80" max="600" step="10"> <output id="sizeValue"></output> px</label>
+</fieldset>
+<p id="status">Conectando…</p>
+<div id="list"></div>
+<script>
+document.getElementById('url').textContent = location.origin + '/overlay';
+const list = document.getElementById('list'), status = document.getElementById('status');
+let last = '';
+const options = document.getElementById('options'), sizeValue = document.getElementById('sizeValue');
+options.addEventListener('input', e => { if (e.target.name === 'size') sizeValue.textContent = e.target.value; });
+options.addEventListener('change', e => {
+  const { name, type, checked, value } = e.target;
+  request('/api/settings', { method: 'POST', body: JSON.stringify({ [name]: type === 'checkbox' ? checked : Number(value) }) });
+});
+
+async function request(url, options) {
+  const r = await fetch(url, { ...options, headers: { 'X-Panel': '1' } });
+  if (!r.ok) alert(await r.text());
+}
+
+function slot(u, kind, label) {
+  const box = document.createElement('div'); box.className = 'slot';
+  const title = document.createElement('label'); title.textContent = label;
+  box.append(title);
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/png,image/gif,image/webp,image/jpeg';
+  input.onchange = () => input.files[0] && request(`/api/avatar/${u.id}/${kind}`, { method: 'POST', body: input.files[0] });
+  if (u.avatar[kind]) {
+    const img = document.createElement('img'); img.src = u.avatar[kind]; img.alt = label;
+    const del = document.createElement('button'); del.textContent = 'Quitar';
+    del.onclick = () => request(`/api/avatar/${u.id}/${kind}`, { method: 'DELETE' });
+    box.append(img, input, document.createElement('br'), del);
+  } else box.append(document.createElement('br'), input);
+  return box;
+}
+
+// Solo existe dentro de la app de escritorio
+if (window.desktop) {
+  const $ = id => document.getElementById(id);
+  $('connection').hidden = false;
+  const show = s => {
+    $('connStatus').textContent = s.text;
+    $('connect').disabled = $('import').disabled = s.busy;
+  };
+  const fill = c => {
+    $('guildId').value = c.guildId; $('channelId').value = c.channelId; $('token').value = '';
+    $('token').placeholder = c.hasToken ? 'Token guardado (déjalo vacío para conservarlo)' : 'Pega aquí el token';
+    show(c.status);
+  };
+  window.desktop.onStatus(show);
+  window.desktop.getConfig().then(fill);
+  const run = async action => fill(await action());
+  $('connect').onclick = () => run(() => window.desktop.connect({ token: $('token').value, guildId: $('guildId').value, channelId: $('channelId').value }));
+  $('disconnect').onclick = () => run(window.desktop.disconnect);
+  $('import').onclick = () => run(window.desktop.importProject);
+}
+
+const events = new EventSource('/events');
+events.onerror = () => status.textContent = 'Sin conexión con la app. Revisa que esté abierta.';
+events.onmessage = e => {
+  const { demo, users, settings } = JSON.parse(e.data);
+  options.disabled = false;
+  for (const input of options.querySelectorAll('input')) {
+    if (input.type === 'checkbox') input.checked = settings[input.name];
+    else if (document.activeElement !== input) { input.value = settings.size; sizeValue.textContent = settings.size; }
+  }
+  status.textContent = demo ? 'Modo demo: usuarios de prueba.' : users.length ? 'Personas en el canal:' : 'No hay nadie en el canal de voz.';
+  // Solo reconstruye si cambian las personas o imágenes
+  const key = JSON.stringify(users.map(u => [u.id, u.name, u.avatar]));
+  if (key !== last) {
+    last = key;
+    list.replaceChildren(...users.map(u => {
+      const card = document.createElement('div'); card.className = 'card'; card.dataset.id = u.id;
+      const h = document.createElement('h2'); h.textContent = u.name;
+      card.append(h, slot(u, 'idle', 'En silencio (boca cerrada)'), slot(u, 'talk', 'Hablando (boca abierta)'));
+      return card;
+    }));
+  }
+  for (const u of users) list.querySelector(`[data-id="${u.id}"]`)?.classList.toggle('speaking', u.speaking);
+};
+</script>
+</html>

@@ -1,0 +1,50 @@
+{
+  "name": "avatares-voz",
+  "version": "2.0.0",
+  "description": "Avatares que se mueven al hablar en Discord",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "author": "Avatares de voz",
+  "license": "ISC",
+  "dependencies": {
+    "@discordjs/voice": "^0.19.2",
+    "@snazzah/davey": "^0.2.0",
+    "discord.js": "^14.28.1",
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.avataresvoz.app",
+    "productName": "Avatares de voz",
+    "files": [
+      "main.js",
+      "preload.js",
+      "server.js",
+      "bot.js",
+      "updater.js",
+      "public/**",
+      "build/icon.png",
+      "!node_modules/@snazzah/**/davey-linux*{,/**}"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png",
+      "artifactName": "AvataresDeVoz-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true
+    },
+    "publish": {
+      "provider": "github"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+name: Publicar actualización
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: publicar
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      # Cada publicación recibe un número de versión mayor
+      - run: npm version "2.1.${{ github.run_number }}" --no-git-tag-version
+      - run: npm run dist
+      - name: Crear la versión en GitHub
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          gh release create "v$version" dist/*.exe dist/*.exe.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "v$version" --notes "Actualización automática" --latest
