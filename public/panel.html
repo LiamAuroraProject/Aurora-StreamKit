@@ -1,124 +1,293 @@
 <!doctype html>
 <html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aurora StreamKit</title>
 <style>
-  body { margin: 0 auto; max-width: 760px; padding: 24px 16px; background: #17181c; color: #eee; font: 15px system-ui, sans-serif; }
-  code { background: #2b2d33; padding: 2px 6px; border-radius: 4px; }
-  .card { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; background: #23252b; padding: 14px; border-radius: 10px; margin-top: 12px; border: 2px solid transparent; }
-  .card.speaking { border-color: #43e08a; }
-  .card h2 { width: 100%; margin: 0; font-size: 17px; }
-  .slot { flex: 1 1 260px; }
-  .slot img { display: block; height: 90px; margin: 8px 0; }
-  input { max-width: 100%; }
-  button { margin-top: 6px; }
-  fieldset { border: 0; background: #23252b; border-radius: 10px; padding: 14px; margin: 0; }
-  fieldset label { display: block; margin-top: 10px; }
-  #connection { margin-bottom: 12px; }
-  #connection input { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 6px; }
-  #connection details { margin-top: 8px; }
-  #connection button { margin: 12px 6px 0 0; }
-  legend { float: left; width: 100%; font-weight: 700; padding: 0; }
+  :root {
+    --night: #0d1230; --deck: #151b40; --raise: #1e2652; --line: #2e3870;
+    --ink: #eef1ff; --soft: #a7b0dc; --mint: #5ef2c0; --violet: #8b7cff; --amber: #ffc861;
+    --display: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 232px 1fr; background: var(--night); color: var(--ink);
+    font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  h1, h2, h3 { font-family: var(--display); margin: 0; line-height: 1.2; }
+  h2 { font-size: 22px; font-weight: 600; }
+  h3 { font-size: 16px; font-weight: 600; }
+  p { margin: 6px 0 0; max-width: 68ch; }
+  .soft { color: var(--soft); }
+
+  aside { background: var(--deck); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 22px 14px 14px; gap: 22px; min-height: 0; }
+  h1 { font-size: 24px; letter-spacing: .01em; padding: 0 8px; }
+  h1 span { display: block; height: 3px; width: 100%; margin-top: 10px; border-radius: 3px; background: linear-gradient(90deg, var(--mint), var(--violet), transparent); }
+  nav { display: grid; gap: 4px; }
+  nav button { text-align: left; background: none; border: 0; color: var(--soft); padding: 10px 12px; border-radius: 8px; font-size: 15px; }
+  nav button:hover { background: var(--raise); color: var(--ink); }
+  nav button[aria-selected=true] { background: var(--raise); color: var(--ink); box-shadow: inset 3px 0 var(--mint); }
+  .live { margin-top: auto; border-top: 1px solid var(--line); padding: 14px 8px 0; overflow-y: auto; }
+  .state { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #6c75a8; flex: none; }
+  .online .dot { background: var(--mint); box-shadow: 0 0 10px var(--mint); }
+  .busy .dot { background: var(--amber); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  #connStatus { font-size: 13px; overflow-wrap: anywhere; }
+  .live button { width: 100%; margin-top: 12px; }
+  #version { font-size: 12px; margin-top: 10px; }
+
+  main { overflow-y: auto; min-width: 0; padding: 20px 28px 40px; }
+  .stage { position: relative; height: 270px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #090d26; }
+  .stage::before { content: ""; position: absolute; inset: -40% -10% 25%; filter: blur(34px); opacity: .5;
+    background: radial-gradient(45% 55% at 22% 55%, #2fd9a6, transparent 70%), radial-gradient(40% 60% at 55% 40%, #6a59f0, transparent 70%), radial-gradient(35% 45% at 84% 58%, #2a9fd6, transparent 70%);
+    transform: skewY(-7deg); transition: opacity .35s; }
+  .stage.talking::before { opacity: .85; }
+  .stage iframe { position: absolute; left: 0; bottom: 0; border: 0; transform-origin: left bottom; pointer-events: none; color-scheme: normal; }
+  .stage .empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 20px; font-size: 15px; }
+  .obs { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0 28px; }
+  .obs code { background: var(--deck); border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px; user-select: all; }
+
+  button { font: inherit; color: var(--ink); cursor: pointer; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
+  button:hover { border-color: var(--violet); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--mint); border-color: var(--mint); color: #062a1e; font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+
+  .people { display: grid; gap: 12px; margin-top: 16px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .person { background: var(--deck); border: 1px solid var(--line); border-radius: 14px; padding: 14px; transition: border-color .15s, box-shadow .15s; }
+  .person.speaking { border-color: var(--mint); box-shadow: 0 0 18px -4px var(--mint); }
+  .person h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .slot { display: grid; gap: 6px; align-content: start; text-align: center; }
+  .drop { position: relative; display: grid; place-content: center; height: 118px; border-radius: 10px; border: 1.5px dashed var(--line); color: var(--soft); cursor: pointer; padding: 8px; font-size: 13px; }
+  .drop:hover, .drop.over { border-color: var(--mint); color: var(--ink); background: var(--raise); }
+  .drop:focus-within { outline: 2px solid var(--mint); outline-offset: 2px; }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .drop.filled { border-style: solid; background: repeating-conic-gradient(#1b2249 0 25%, #232c5c 0 50%) 0 0 / 16px 16px; }
+  .drop img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; }
+  .link { background: none; border: 0; padding: 0; color: var(--soft); text-decoration: underline; font-size: 12px; }
+
+  .rows { margin-top: 16px; max-width: 620px; border-top: 1px solid var(--line); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 13px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .row small { display: block; color: var(--soft); font-size: 13px; }
+  input[type=checkbox] { appearance: none; width: 42px; height: 24px; border-radius: 12px; background: var(--line); position: relative; flex: none; cursor: pointer; margin: 0; transition: background .15s; }
+  input[type=checkbox]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); transition: transform .15s; }
+  input[type=checkbox]:checked { background: var(--mint); }
+  input[type=checkbox]:checked::after { transform: translateX(18px); background: #062a1e; }
+  .size { display: flex; align-items: center; gap: 12px; flex: 0 1 320px; }
+  input[type=range] { flex: 1; min-width: 0; accent-color: var(--mint); }
+  output { min-width: 52px; text-align: right; }
+  fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+
+  .field { display: grid; gap: 6px; margin-top: 16px; max-width: 460px; }
+  .field input { font: inherit; color: var(--ink); background: var(--deck); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  details { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 14px; max-width: 620px; }
+  summary { cursor: pointer; color: var(--soft); }
+  #toast { position: fixed; right: 20px; bottom: 20px; max-width: 360px; background: var(--raise); border: 1px solid var(--violet); border-radius: 10px; padding: 11px 15px; }
+
+  @media (max-width: 720px) {
+    body { grid-template-columns: 1fr; height: auto; overflow: auto; }
+    aside { border-right: 0; } nav { grid-auto-flow: column; } main { padding: 16px; overflow: visible; } .live { margin-top: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
-<h1>Aurora StreamKit</h1>
-<fieldset id="connection" hidden>
-  <legend>Conexión con Discord</legend>
-  <label>Application ID (no es secreto)<input id="clientId" inputmode="numeric" autocomplete="off"></label>
-  <button id="connectDiscord">Conectar con Discord</button>
-  <button id="disconnect">Pausar</button>
-  <p id="connStatus" role="status"></p>
-  <p>Sin bot: usa tu Discord de escritorio y te sigue entre canales. Mientras esté activo, quienes estén en tu canal pueden aparecer en el stream.</p>
-  <details id="botBox">
-    <summary>Respaldo: usar un bot</summary>
-    <label>Token del bot<input type="password" id="token" autocomplete="off"></label>
-    <button id="connect">Conectar con bot</button>
-    <button id="import">Importar mi proyecto anterior…</button>
-  </details>
-</fieldset>
-<p>En OBS, agrega una fuente <b>Navegador</b> con esta dirección: <code id="url"></code></p>
-<fieldset id="options" disabled>
-  <legend>Opciones del overlay</legend>
-  <label><input type="checkbox" name="jump"> Salto al hablar</label>
-  <label><input type="checkbox" name="glow"> Brillo verde al hablar</label>
-  <label><input type="checkbox" name="dim"> Oscurecer en silencio</label>
-  <label><input type="checkbox" name="mouth"> Mover la boca (usa las dos imágenes)</label>
-  <label><input type="checkbox" name="names"> Mostrar nombres</label>
-  <label>Tamaño: <input type="range" name="size" min="80" max="600" step="10"> <output id="sizeValue"></output> px</label>
-</fieldset>
-<p id="status">Conectando…</p>
-<div id="list"></div>
+
+<aside>
+  <h1>Aurora StreamKit<span></span></h1>
+  <nav role="tablist" aria-label="Secciones">
+    <button role="tab" data-tab="avatars" aria-selected="true">Avatares</button>
+    <button role="tab" data-tab="look" aria-selected="false">Apariencia</button>
+    <button role="tab" data-tab="connection" aria-selected="false" hidden>Conexión</button>
+  </nav>
+  <div class="live" id="live" hidden>
+    <div class="state"><span class="dot"></span><span id="stateName">Cargando</span></div>
+    <p class="soft" id="connStatus" role="status"></p>
+    <button id="toggle" hidden></button>
+    <div class="soft" id="version"></div>
+  </div>
+</aside>
+
+<main>
+  <div class="stage" id="stage">
+    <iframe id="preview" src="/overlay" title="Vista previa del overlay" tabindex="-1"></iframe>
+    <p class="empty soft" id="empty">Conectando…</p>
+  </div>
+  <div class="obs">
+    <span class="soft">Fuente de navegador para OBS</span>
+    <code id="url"></code>
+    <button id="copy">Copiar dirección</button>
+  </div>
+
+  <section data-panel="avatars">
+    <h2>Avatares</h2>
+    <p class="soft" id="peopleHint"></p>
+    <div class="people" id="list"></div>
+  </section>
+
+  <section data-panel="look" hidden>
+    <h2>Apariencia</h2>
+    <p class="soft">Los cambios se ven al instante en la vista previa y en OBS.</p>
+    <fieldset id="options" disabled>
+      <div class="rows">
+        <label class="row"><span>Salto al hablar<small>El avatar rebota mientras suena la voz.</small></span><input type="checkbox" role="switch" name="jump"></label>
+        <label class="row"><span>Brillo verde al hablar<small>Un resplandor alrededor de quien habla.</small></span><input type="checkbox" role="switch" name="glow"></label>
+        <label class="row"><span>Oscurecer en silencio<small>Destaca a quien tiene la palabra.</small></span><input type="checkbox" role="switch" name="dim"></label>
+        <label class="row"><span>Mover la boca<small>Alterna las dos imágenes del avatar.</small></span><input type="checkbox" role="switch" name="mouth"></label>
+        <label class="row"><span>Mostrar nombres</span><input type="checkbox" role="switch" name="names"></label>
+        <label class="row"><span>Tamaño</span><span class="size"><input type="range" name="size" min="80" max="600" step="10"><output id="sizeValue"></output></span></label>
+      </div>
+    </fieldset>
+  </section>
+
+  <section data-panel="connection" hidden>
+    <h2>Conexión con Discord</h2>
+    <p class="soft">Usa tu Discord de escritorio, sin bot. Te sigue entre canales, y quienes estén contigo pueden aparecer en el stream.</p>
+    <label class="field">Application ID (no es secreto)<input id="clientId" inputmode="numeric" autocomplete="off"></label>
+    <div class="actions"><button class="primary" id="connectDiscord">Conectar con Discord</button></div>
+    <details id="botBox">
+      <summary>Respaldo: usar un bot</summary>
+      <label class="field">Token del bot<input type="password" id="token" autocomplete="off"></label>
+      <div class="actions"><button id="connect">Conectar con bot</button><button id="import">Importar mi proyecto anterior…</button></div>
+    </details>
+  </section>
+</main>
+<div id="toast" role="alert" hidden></div>
+
 <script>
-document.getElementById('url').textContent = location.origin + '/overlay';
-const list = document.getElementById('list'), status = document.getElementById('status');
-let last = '';
-const options = document.getElementById('options'), sizeValue = document.getElementById('sizeValue');
-options.addEventListener('input', e => { if (e.target.name === 'size') sizeValue.textContent = e.target.value; });
+const $ = id => document.getElementById(id);
+const list = $('list'), options = $('options'), sizeValue = $('sizeValue');
+$('url').textContent = location.origin + '/overlay';
+
+let toastTimer;
+function toast(text) {
+  $('toast').textContent = text; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 4000);
+}
+$('copy').onclick = () => navigator.clipboard.writeText($('url').textContent)
+  .then(() => toast('Dirección copiada'), () => toast('No se pudo copiar. Selecciona la dirección y usa Ctrl+C.'));
+
+// Las pestañas no cambian la dirección: la app solo acepta órdenes desde "/"
+function openTab(name) {
+  for (const t of document.querySelectorAll('[data-tab]')) t.setAttribute('aria-selected', t.dataset.tab === name);
+  for (const s of document.querySelectorAll('[data-panel]')) s.hidden = s.dataset.panel !== name;
+}
+for (const t of document.querySelectorAll('[data-tab]')) t.onclick = () => openTab(t.dataset.tab);
+
+async function request(url, init) {
+  try {
+    const r = await fetch(url, { ...init, headers: { 'X-Panel': '1' } });
+    if (!r.ok) toast(await r.text());
+  } catch { toast('Sin conexión con la app.'); }
+}
+
+options.addEventListener('input', e => { if (e.target.name === 'size') sizeValue.textContent = e.target.value + ' px'; });
 options.addEventListener('change', e => {
   const { name, type, checked, value } = e.target;
   request('/api/settings', { method: 'POST', body: JSON.stringify({ [name]: type === 'checkbox' ? checked : Number(value) }) });
 });
 
-async function request(url, options) {
-  const r = await fetch(url, { ...options, headers: { 'X-Panel': '1' } });
-  if (!r.ok) alert(await r.text());
-}
+// Soltar un archivo fuera de una casilla no debe abrirlo
+for (const type of ['dragover', 'drop']) addEventListener(type, e => e.preventDefault());
 
 function slot(u, kind, label) {
   const box = document.createElement('div'); box.className = 'slot';
-  const title = document.createElement('label'); title.textContent = label;
-  box.append(title);
+  const drop = document.createElement('label'); drop.className = 'drop';
   const input = document.createElement('input');
   input.type = 'file'; input.accept = 'image/png,image/gif,image/webp,image/jpeg';
-  input.onchange = () => input.files[0] && request(`/api/avatar/${u.id}/${kind}`, { method: 'POST', body: input.files[0] });
+  input.setAttribute('aria-label', `${label} de ${u.name}`);
+  const upload = file => file && request(`/api/avatar/${u.id}/${kind}`, { method: 'POST', body: file });
+  input.onchange = () => upload(input.files[0]);
+  drop.ondragover = () => drop.classList.add('over');
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files[0]); };
+  const caption = document.createElement('div'); caption.textContent = label;
+  drop.append(input);
+  box.append(drop, caption);
   if (u.avatar[kind]) {
-    const img = document.createElement('img'); img.src = u.avatar[kind]; img.alt = label;
-    const del = document.createElement('button'); del.textContent = 'Quitar';
+    drop.classList.add('filled'); drop.title = 'Cambiar imagen';
+    const img = document.createElement('img'); img.src = u.avatar[kind]; img.alt = '';
+    drop.append(img);
+    const del = document.createElement('button'); del.className = 'link'; del.textContent = 'Quitar imagen';
     del.onclick = () => request(`/api/avatar/${u.id}/${kind}`, { method: 'DELETE' });
-    box.append(img, input, document.createElement('br'), del);
-  } else box.append(document.createElement('br'), input);
+    box.append(del);
+  } else drop.append('Arrastra o elige una imagen');
   return box;
 }
 
 // Solo existe dentro de la app de escritorio
 if (window.desktop) {
-  const $ = id => document.getElementById(id);
-  $('connection').hidden = false;
+  let config = { mode: '', clientId: '' }, status = { text: '', busy: true };
+  $('live').hidden = false;
+  document.querySelector('[data-tab=connection]').hidden = false;
+  const configured = () => (config.mode === 'rpc' ? !!config.clientId : config.mode === 'bot' && config.hasToken);
   const show = s => {
+    status = s;
     $('connStatus').textContent = s.text;
-    $('connect').disabled = $('connectDiscord').disabled = $('import').disabled = $('disconnect').disabled = s.busy;
+    $('live').className = 'live' + (s.busy ? ' busy' : s.online ? ' online' : '');
+    $('stateName').textContent = s.busy ? 'Conectando' : s.online ? 'Conectado' : s.paused ? 'En pausa' : 'Sin conexión';
+    $('toggle').hidden = !configured();
+    $('toggle').textContent = s.paused ? 'Reanudar' : 'Pausar';
+    for (const id of ['connect', 'connectDiscord', 'import', 'toggle']) $(id).disabled = s.busy;
   };
   const fill = c => {
+    config = c;
     $('token').value = '';
     $('clientId').value = c.clientId;
     $('botBox').open = c.mode === 'bot';
     $('token').placeholder = c.hasToken ? 'Token guardado (déjalo vacío para conservarlo)' : 'Pega aquí el token';
+    $('version').textContent = 'Versión ' + c.version;
     show(c.status);
   };
+  const run = async action => {
+    try { fill(await action()); } catch { toast('No se pudo completar la acción.'); }
+  };
+  const viaDiscord = () => window.desktop.connectDiscord({ clientId: $('clientId').value });
+  const viaBot = () => window.desktop.connect({ token: $('token').value });
   window.desktop.onStatus(show);
-  window.desktop.getConfig().then(fill);
-  const run = async action => fill(await action());
-  $('connect').onclick = () => run(() => window.desktop.connect({ token: $('token').value }));
-  $('connectDiscord').onclick = () => run(() => window.desktop.connectDiscord({ clientId: $('clientId').value }));
-  $('disconnect').onclick = () => run(window.desktop.disconnect);
+  window.desktop.getConfig().then(c => { fill(c); if (!configured()) openTab('connection'); });
+  $('connectDiscord').onclick = () => run(viaDiscord);
+  $('connect').onclick = () => run(viaBot);
+  $('toggle').onclick = () => run(status.paused ? (config.mode === 'rpc' ? () => window.desktop.connectDiscord({ clientId: config.clientId }) : () => window.desktop.connect({ token: '' })) : window.desktop.disconnect);
   $('import').onclick = () => run(window.desktop.importProject);
 }
 
+// La vista previa es el mismo overlay de OBS, reducido para caber en el escenario
+let size = 220;
+function fit() {
+  const stage = $('stage'), frame = $('preview'), height = size + 100;
+  const scale = Math.min(1, stage.clientHeight / height);
+  frame.style.width = stage.clientWidth / scale + 'px';
+  frame.style.height = height + 'px';
+  frame.style.transform = `scale(${scale})`;
+}
+new ResizeObserver(fit).observe($('stage'));
+
+let last = '';
 const events = new EventSource('/events');
-events.onerror = () => status.textContent = 'Sin conexión con la app. Revisa que esté abierta.';
+events.onerror = () => { $('empty').hidden = false; $('empty').textContent = 'Sin conexión con la app. Revisa que esté abierta.'; };
 events.onmessage = e => {
   const { demo, users, settings } = JSON.parse(e.data);
   options.disabled = false;
   for (const input of options.querySelectorAll('input')) {
     if (input.type === 'checkbox') input.checked = settings[input.name];
-    else if (document.activeElement !== input) { input.value = settings.size; sizeValue.textContent = settings.size; }
+    else if (document.activeElement !== input) { input.value = settings.size; sizeValue.textContent = settings.size + ' px'; }
   }
-  status.textContent = demo ? 'Modo demo: usuarios de prueba.' : users.length ? 'Personas en el canal:' : 'No hay nadie en el canal de voz.';
+  size = settings.size; fit();
+  $('stage').classList.toggle('talking', users.some(u => u.speaking));
+  $('empty').hidden = users.length > 0;
+  $('empty').textContent = 'El escenario está vacío.';
+  $('peopleHint').textContent = demo ? 'Estas son personas de prueba. Conecta tu Discord para ver las reales.'
+    : users.length ? 'Sube una imagen con la boca cerrada y otra con la boca abierta (PNG, GIF, WEBP o JPG, máximo 8 MB).'
+    : 'Cuando entres a un canal de voz, aquí aparecerán las personas para personalizar sus avatares.';
   // Solo reconstruye si cambian las personas o imágenes
   const key = JSON.stringify(users.map(u => [u.id, u.name, u.avatar]));
   if (key !== last) {
     last = key;
     list.replaceChildren(...users.map(u => {
-      const card = document.createElement('div'); card.className = 'card'; card.dataset.id = u.id;
-      const h = document.createElement('h2'); h.textContent = u.name;
-      card.append(h, slot(u, 'idle', 'En silencio (boca cerrada)'), slot(u, 'talk', 'Hablando (boca abierta)'));
+      const card = document.createElement('article'); card.className = 'person'; card.dataset.id = u.id;
+      const h = document.createElement('h3'); h.textContent = u.name;
+      const slots = document.createElement('div'); slots.className = 'slots';
+      slots.append(slot(u, 'idle', 'Boca cerrada'), slot(u, 'talk', 'Boca abierta'));
+      card.append(h, slots);
       return card;
     }));
   }

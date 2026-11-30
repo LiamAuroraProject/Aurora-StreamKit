@@ -20,7 +20,7 @@ const configFile = () => path.join(app.getPath('userData'), 'config.json');
 const icon = () => path.join(__dirname, 'build', 'icon.png');
 
 function setStatus(text, busy = false) {
-  status = { text, busy };
+  status = { text, busy, online: !!bot, paused: !config.autoConnect && isConfigured() };
   if (win && !win.isDestroyed()) win.webContents.send('status', status);
 }
 
@@ -56,7 +56,7 @@ const rpcTokens = {
   },
 };
 const isConfigured = () => (config.mode === 'rpc' ? !!config.clientId : !!getToken());
-const publicConfig = () => ({ mode: config.mode, clientId: config.clientId, hasToken: !!getToken(), status });
+const publicConfig = () => ({ version: app.getVersion(), status: { ...status, online: !!bot, paused: !config.autoConnect && isConfigured() }, mode: config.mode, clientId: config.clientId, hasToken: !!getToken() });
 
 async function disconnect() {
   clearTimeout(retry);
@@ -160,8 +160,8 @@ else {
     }
     // Los usuarios de prueba solo aparecen antes de configurar el token
     server.setDemo(!isConfigured());
-    if (isConfigured() && !config.autoConnect) status.text = 'En pausa. Pulsa "Conectar" para volver a seguirte.';
-    session.defaultSession.setPermissionRequestHandler((_w, _p, callback) => callback(false));
+    if (isConfigured() && !config.autoConnect) status.text = 'En pausa. Pulsa "Reanudar" para volver a seguirte.';
+    session.defaultSession.setPermissionRequestHandler((_w, permission, callback) => callback(permission === 'clipboard-sanitized-write'));
 
     handle('config:get', () => {});
     handle('discord:connect', async data => {
@@ -188,13 +188,13 @@ else {
       saveConfig();
       server.setDemo(false);
       server.store.clear();
-      setStatus('En pausa. No se te seguirá hasta que pulses "Conectar".');
+      setStatus('En pausa. No se te seguirá hasta que pulses "Reanudar".');
     });
     handle('project:import', async () => { if (!status.busy) await importProject(); });
 
     Menu.setApplicationMenu(null);
     win = new BrowserWindow({
-      width: 860, height: 900, title: 'Aurora StreamKit', icon: icon(), backgroundColor: '#17181c',
+      width: 1120, height: 820, minWidth: 760, minHeight: 600, title: 'Aurora StreamKit', icon: icon(), backgroundColor: '#0d1230',
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
