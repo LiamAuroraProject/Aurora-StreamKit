@@ -21,10 +21,9 @@
 <fieldset id="connection" hidden>
   <legend>Conexión con Discord</legend>
   <label>Token del bot<input type="password" id="token" autocomplete="off"></label>
-  <label>ID del servidor<input id="guildId" inputmode="numeric"></label>
-  <label>ID del canal de voz<input id="channelId" inputmode="numeric"></label>
-  <button id="connect">Guardar y conectar</button>
-  <button id="disconnect">Desconectar (modo demo)</button>
+  <p>El bot entra, cambia y sale de los canales de voz contigo (la cuenta dueña del bot). Mientras esté activo, quienes estén en tu canal pueden aparecer en el stream.</p>
+  <button id="connect">Conectar</button>
+  <button id="disconnect">Pausar</button>
   <button id="import">Importar mi proyecto anterior…</button>
   <p id="connStatus" role="status"></p>
 </fieldset>
@@ -81,14 +80,14 @@ if (window.desktop) {
     $('connect').disabled = $('import').disabled = s.busy;
   };
   const fill = c => {
-    $('guildId').value = c.guildId; $('channelId').value = c.channelId; $('token').value = '';
+    $('token').value = '';
     $('token').placeholder = c.hasToken ? 'Token guardado (déjalo vacío para conservarlo)' : 'Pega aquí el token';
     show(c.status);
   };
   window.desktop.onStatus(show);
   window.desktop.getConfig().then(fill);
   const run = async action => fill(await action());
-  $('connect').onclick = () => run(() => window.desktop.connect({ token: $('token').value, guildId: $('guildId').value, channelId: $('channelId').value }));
+  $('connect').onclick = () => run(() => window.desktop.connect({ token: $('token').value }));
   $('disconnect').onclick = () => run(window.desktop.disconnect);
   $('import').onclick = () => run(window.desktop.importProject);
 }

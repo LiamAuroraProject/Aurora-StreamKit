@@ -7,10 +7,10 @@ const startBot = require('./bot');
 const setupUpdater = require('./updater');
 
 const PORT = 3000;
-let win, tray, server, bot;
+let win, tray, server, bot, retry;
 let quitting = false;
-let status = { text: 'Modo demo. Completa los datos para conectar con Discord.', busy: false };
-let config = { guildId: '', channelId: '', token: '', autoConnect: false };
+let status = { text: 'Modo demo. Pega el token de tu bot para empezar.', busy: false };
+let config = { token: '', autoConnect: false };
 let sessionToken = ''; // se usa si el sistema no permite cifrar
 
 const dataDir = () => path.join(app.getPath('userData'), 'data');
@@ -39,9 +39,10 @@ function getToken() {
   try { return safeStorage.decryptString(Buffer.from(config.token, 'base64')); }
   catch { return ''; }
 }
-const publicConfig = () => ({ guildId: config.guildId, channelId: config.channelId, hasToken: !!getToken(), status });
+const publicConfig = () => ({ hasToken: !!getToken(), status });
 
 async function disconnect() {
+  clearTimeout(retry);
   const current = bot;
   bot = null;
   if (current) await current.stop();
@@ -49,24 +50,22 @@ async function disconnect() {
 
 async function connect() {
   const token = getToken();
-  if (!token || !/^\d{15,25}$/.test(config.guildId) || !/^\d{15,25}$/.test(config.channelId)) {
-    return setStatus('Revisa el token y los dos ID (solo números).');
-  }
+  if (!token) return setStatus('Pega el token de tu bot.');
   setStatus('Conectando con Discord…', true);
   await disconnect();
+  // En modo real nunca se muestran los usuarios de prueba en el stream
   server.setDemo(false);
+  config.autoConnect = true;
+  saveConfig();
+  const warning = config.token ? '' : ' (El token no se pudo guardar de forma segura.)';
   try {
-    bot = await startBot({
-      token, guildId: config.guildId, channelId: config.channelId, store: server.store,
-      onLost: () => { bot = null; setStatus('El bot salió del canal de voz. Pulsa "Guardar y conectar".'); },
-    });
-    config.autoConnect = true;
-    saveConfig();
-    const warning = config.token ? '' : ' (El token no se pudo guardar de forma segura.)';
-    setStatus(`Conectado al canal: ${bot.channelName}${warning}`);
+    bot = await startBot({ token, store: server.store, onStatus: text => setStatus(text + warning) });
+    // El estado del canal lo informa el bot; aquí solo se libera el botón
+    setStatus(status.busy ? 'Conectado. Buscándote en los canales de voz…' : status.text);
   } catch (e) {
-    server.setDemo(true);
-    setStatus(`No se pudo conectar: ${e.message}`);
+    if (e.code === 'TokenInvalid') return setStatus('El token no es válido. Pega uno nuevo.');
+    setStatus(`No se pudo conectar: ${e.message}. Se reintentará en 30 segundos.`);
+    retry = setTimeout(connect, 30000);
   }
 }
 
@@ -90,11 +89,9 @@ async function importProject() {
   if (fs.existsSync(envFile)) {
     const env = parseEnv(fs.readFileSync(envFile, 'utf8'));
     if (env.DISCORD_TOKEN) setToken(env.DISCORD_TOKEN);
-    if (env.GUILD_ID) config.guildId = env.GUILD_ID;
-    if (env.CHANNEL_ID) config.channelId = env.CHANNEL_ID;
     saveConfig();
   }
-  setStatus('Datos importados. Pulsa "Guardar y conectar".');
+  setStatus('Datos importados. Pulsa "Conectar".');
 }
 
 // Solo la ventana del panel puede usar estas funciones
@@ -127,7 +124,9 @@ else {
         : e.message);
       return app.quit();
     }
-    server.setDemo(true);
+    // Los usuarios de prueba solo aparecen antes de configurar el token
+    server.setDemo(!getToken());
+    if (getToken() && !config.autoConnect) status.text = 'En pausa. Pulsa "Conectar" para que el bot te siga.';
     session.defaultSession.setPermissionRequestHandler((_w, _p, callback) => callback(false));
 
     handle('config:get', () => {});
@@ -135,9 +134,6 @@ else {
       if (status.busy) return;
       const token = String(data?.token || '').trim();
       if (token) setToken(token);
-      config.guildId = String(data?.guildId || '').trim();
-      config.channelId = String(data?.channelId || '').trim();
-      saveConfig();
       await connect();
     });
     handle('bot:disconnect', async () => {
@@ -145,8 +141,9 @@ else {
       await disconnect();
       config.autoConnect = false;
       saveConfig();
-      server.setDemo(true);
-      setStatus('Desconectado. Estás en modo demo.');
+      server.setDemo(false);
+      server.store.clear();
+      setStatus('En pausa. El bot no te seguirá hasta que pulses "Conectar".');
     });
     handle('project:import', async () => { if (!status.busy) await importProject(); });
 
